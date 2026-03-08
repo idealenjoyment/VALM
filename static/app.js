@@ -91,6 +91,7 @@
     const niContainer = document.getElementById("niChartContainer");
     const wheelCont = document.getElementById("wheelContainer");
     const tableBody = document.getElementById("planetTableBody");
+    const interpContainer = document.getElementById("interpretationContainer");
     const transitBar = document.getElementById("transitBar");
     const transitTable = document.getElementById("transitTableBody");
     const transitDate = document.getElementById("transitDateDisplay");
@@ -139,7 +140,7 @@
             const resp = await fetch("/api/chart", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ latitude: lat, longitude: lng, datetime: dt }),
+                body: JSON.stringify({ latitude: lat, longitude: lng, datetime: dt, interpret: true }),
             });
             const data = await resp.json();
             if (!resp.ok) throw new Error(data.error || "Server error");
@@ -177,6 +178,7 @@
         renderNorthIndianChart(data);
         renderEclipticWheel(data);
         renderPlanetTable(data);
+        if (data.interpretation) renderInterpretation(data.interpretation);
         resultsEl.classList.add("visible");
         resultsEl.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -503,6 +505,32 @@
       <td><span class="planet-dot" style="color:${color}; background:${color};"></span>${name}</td>
       <td>${sign}</td><td>${dms}</td><td>${nak}</td><td>${pada}</td><td>${lord}</td><td>${house}</td><td>${status}</td>
     </tr>`;
+    }
+
+    // ==========================================================================
+    // Interpretation Renderer
+    // ==========================================================================
+
+    function renderInterpretation(interp) {
+        if (!interp || !interp.sections) return;
+        let html = '';
+        interp.sections.forEach((sec, idx) => {
+            const itemsHtml = sec.items.map(item => {
+                // Convert **text** to <strong>text</strong>
+                const rendered = item.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+                return `<li class="interp-item">${rendered}</li>`;
+            }).join('');
+
+            html += `<div class="interp-section" style="animation-delay: ${idx * 0.06}s">
+                <div class="interp-section-header" onclick="this.parentElement.classList.toggle('collapsed')">
+                    <span class="interp-title">${sec.title}</span>
+                    <span class="interp-subtitle">${sec.subtitle || ''}</span>
+                    <span class="interp-toggle">▼</span>
+                </div>
+                <ul class="interp-items">${itemsHtml}</ul>
+            </div>`;
+        });
+        interpContainer.innerHTML = html;
     }
 
     // ==========================================================================

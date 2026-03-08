@@ -437,6 +437,103 @@ body::before {
   vertical-align: middle;
 }
 
+/* --- Interpretation Section ----------------------------------------------- */
+.interpretation-card {
+  margin-top: 2rem;
+  margin-bottom: 2rem;
+}
+
+.interp-desc {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  margin-bottom: 1.5rem;
+  line-height: 1.5;
+}
+
+.interp-section {
+  margin-bottom: 1.5rem;
+  border-left: 3px solid var(--accent-gold-dim);
+  padding-left: 1.25rem;
+  animation: fadeUp 0.4s ease-out both;
+}
+
+.interp-section:nth-child(even) {
+  border-left-color: var(--accent-purple);
+}
+
+.interp-section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.interp-section-header:hover .interp-title {
+  color: var(--accent-amber);
+}
+
+.interp-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--accent-gold);
+  transition: color var(--transition);
+}
+
+.interp-subtitle {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.interp-toggle {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-left: auto;
+  transition: transform var(--transition);
+}
+
+.interp-section.collapsed .interp-toggle {
+  transform: rotate(-90deg);
+}
+
+.interp-section.collapsed .interp-items {
+  display: none;
+}
+
+.interp-items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.interp-item {
+  position: relative;
+  padding: 0.5rem 0 0.5rem 1rem;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.interp-item::before {
+  content: '◆';
+  position: absolute;
+  left: 0;
+  top: 0.55rem;
+  color: var(--accent-gold-dim);
+  font-size: 0.5rem;
+}
+
+.interp-item:last-child {
+  border-bottom: none;
+}
+
+.interp-item strong {
+  color: var(--accent-amber);
+}
+
 /* --- Transit Timeline ---------------------------------------------------- */
 .transit-card {
   margin-top: 2rem;

@@ -10,6 +10,7 @@ from datetime import datetime, timezone, timedelta
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 import swisseph as swe
+from interpretation import generate_interpretation
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 CORS(app)
@@ -266,6 +267,13 @@ def chart():
         result = compute_chart(lat, lng, dt)
     except Exception as e:
         return jsonify({"error": f"Calculation error: {e}"}), 500
+
+    # Include interpretation only when requested (birth chart, not transit)
+    if data.get("interpret"):
+        try:
+            result["interpretation"] = generate_interpretation(result)
+        except Exception as e:
+            result["interpretation"] = {"sections": [{"title": "Error", "subtitle": "", "items": [str(e)]}]}
 
     return jsonify(result)
 
