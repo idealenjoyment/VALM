@@ -21,14 +21,63 @@
         "♈", "♉", "♊", "♋", "♌", "♍", "♎", "♏", "♐", "♑", "♒", "♓",
     ];
 
+    const SIGN_COLORS = [
+        "#e74c3c", "#2ecc71", "#f1c40f", "#c0d8e8", "#f5a623", "#27ae60",
+        "#e91e9c", "#8e44ad", "#e67e22", "#6c7a89", "#4e7fff", "#9d6dd8",
+    ];
+
     /* South Indian chart: fixed sign positions in a 4×4 grid.
-       The outer 12 cells map to signs 0–11 (Aries–Pisces) in a specific order.
-       Grid cells (row, col) → sign index:                                      */
+       The outer 12 cells map to signs 0–11 (Aries–Pisces).      */
     const SI_SIGN_CELLS = [
-    /* row 0 */ { r: 0, c: 0, sign: 11 }, { r: 0, c: 1, sign: 0 }, { r: 0, c: 2, sign: 1 }, { r: 0, c: 3, sign: 2 },
-    /* row 1 */ { r: 1, c: 0, sign: 10 }, { r: 1, c: 3, sign: 3 },
-    /* row 2 */ { r: 2, c: 0, sign: 9 }, { r: 2, c: 3, sign: 4 },
-    /* row 3 */ { r: 3, c: 0, sign: 8 }, { r: 3, c: 1, sign: 7 }, { r: 3, c: 2, sign: 6 }, { r: 3, c: 3, sign: 5 },
+        { r: 0, c: 0, sign: 11 }, { r: 0, c: 1, sign: 0 }, { r: 0, c: 2, sign: 1 }, { r: 0, c: 3, sign: 2 },
+        { r: 1, c: 0, sign: 10 }, { r: 1, c: 3, sign: 3 },
+        { r: 2, c: 0, sign: 9 }, { r: 2, c: 3, sign: 4 },
+        { r: 3, c: 0, sign: 8 }, { r: 3, c: 1, sign: 7 }, { r: 3, c: 2, sign: 6 }, { r: 3, c: 3, sign: 5 },
+    ];
+
+    /* North Indian chart: diamond layout. Houses 1-12 are mapped to
+       triangular regions. House 1 starts at the top-center diamond. */
+    const NI_HOUSE_PATHS = [
+        // House 1 – top center diamond
+        "M 240,0 L 480,240 L 240,240 L 0,240 Z",
+        // House 2 – upper-left triangle
+        "M 0,240 L 240,240 L 120,120 Z",
+        // House 3 – left upper triangle
+        "M 0,0 L 120,120 L 0,240 Z",
+        // House 4 – left center diamond
+        "M 0,0 L 240,240 L 0,480 Z",
+        // House 5 – left lower triangle
+        "M 0,480 L 0,240 L 120,360 Z",
+        // House 6 – lower-left triangle
+        "M 0,480 L 120,360 L 240,480 Z",
+        // House 7 – bottom center diamond
+        "M 0,480 L 240,480 L 480,480 L 240,240 Z",
+        // House 8 – lower-right triangle
+        "M 480,480 L 240,480 L 360,360 Z",
+        // House 9 – right lower triangle
+        "M 480,480 L 360,360 L 480,240 Z",
+        // House 10 – right center diamond
+        "M 480,480 L 240,240 L 480,0 Z",
+        // House 11 – right upper triangle
+        "M 480,0 L 480,240 L 360,120 Z",
+        // House 12 – upper-right triangle
+        "M 480,0 L 360,120 L 240,0 Z",
+    ];
+
+    // Centroids for planet labels in each house (North Indian)
+    const NI_HOUSE_CENTERS = [
+        { x: 240, y: 130 },   // House 1
+        { x: 110, y: 195 },   // House 2
+        { x: 38, y: 120 },   // House 3
+        { x: 110, y: 240 },   // House 4
+        { x: 38, y: 360 },   // House 5
+        { x: 110, y: 420 },   // House 6
+        { x: 240, y: 380 },   // House 7
+        { x: 370, y: 420 },   // House 8
+        { x: 442, y: 360 },   // House 9
+        { x: 370, y: 240 },   // House 10
+        { x: 442, y: 120 },   // House 11
+        { x: 370, y: 60 },    // House 12
     ];
 
     // ---- DOM refs ----------------------------------------------------------
@@ -39,8 +88,31 @@
     const resultsEl = document.getElementById("results");
     const metaBar = document.getElementById("metaBar");
     const siContainer = document.getElementById("siChartContainer");
+    const niContainer = document.getElementById("niChartContainer");
     const wheelCont = document.getElementById("wheelContainer");
     const tableBody = document.getElementById("planetTableBody");
+    const transitBar = document.getElementById("transitBar");
+    const transitTable = document.getElementById("transitTableBody");
+    const transitDate = document.getElementById("transitDateDisplay");
+
+    // Transit controls
+    const btnPlay = document.getElementById("btnPlay");
+    const btnReset = document.getElementById("btnReset");
+    const btnSubYear = document.getElementById("btnSubYear");
+    const btnSubMonth = document.getElementById("btnSubMonth");
+    const btnSubDay = document.getElementById("btnSubDay");
+    const btnAddDay = document.getElementById("btnAddDay");
+    const btnAddMonth = document.getElementById("btnAddMonth");
+    const btnAddYear = document.getElementById("btnAddYear");
+    const selSpeed = document.getElementById("transitSpeed");
+    const selInterval = document.getElementById("transitInterval");
+
+    // ---- State -------------------------------------------------------------
+
+    let birthData = null;   // cached original chart API response
+    let birthInput = null;   // { lat, lng, tz }
+    let transitDt = null;   // current transit Date object
+    let playTimer = null;   // autoplay interval id
 
     // ---- Form submit -------------------------------------------------------
 
@@ -71,7 +143,13 @@
             });
             const data = await resp.json();
             if (!resp.ok) throw new Error(data.error || "Server error");
+
+            birthData = data;
+            birthInput = { lat, lng, tz };
+            transitDt = new Date(`${date}T${time}`);
+
             renderResults(data, { lat, lng, dt });
+            initTransit();
         } catch (err) {
             showError(err.message);
         } finally {
@@ -96,6 +174,7 @@
     function renderResults(data, input) {
         renderMeta(data, input);
         renderSouthIndianChart(data);
+        renderNorthIndianChart(data);
         renderEclipticWheel(data);
         renderPlanetTable(data);
         resultsEl.classList.add("visible");
@@ -114,7 +193,9 @@
     `;
     }
 
-    // ---- South Indian Chart ------------------------------------------------
+    // ==========================================================================
+    // South Indian Chart
+    // ==========================================================================
 
     function renderSouthIndianChart(data) {
         const W = 480, H = 480;
@@ -123,7 +204,6 @@
 
         const svg = document.createElementNS(ns, "svg");
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-        svg.setAttribute("xmlns", ns);
 
         // Build sign → planets map
         const signPlanets = {};
@@ -146,44 +226,31 @@
             const signIdx = cell.sign;
             const isAscSign = signIdx === ascSignIdx;
 
-            // Cell background
             const rect = document.createElementNS(ns, "rect");
-            rect.setAttribute("x", x);
-            rect.setAttribute("y", y);
-            rect.setAttribute("width", cellW);
-            rect.setAttribute("height", cellH);
+            rect.setAttribute("x", x); rect.setAttribute("y", y);
+            rect.setAttribute("width", cellW); rect.setAttribute("height", cellH);
             rect.setAttribute("fill", isAscSign ? "rgba(212,168,67,0.10)" : "rgba(255,255,255,0.02)");
-            rect.setAttribute("stroke", "rgba(255,255,255,0.12)");
-            rect.setAttribute("stroke-width", "1");
+            rect.setAttribute("stroke", "rgba(255,255,255,0.12)"); rect.setAttribute("stroke-width", "1");
             svg.appendChild(rect);
 
             // Sign label (top-left)
             const signLabel = document.createElementNS(ns, "text");
-            signLabel.setAttribute("x", x + 6);
-            signLabel.setAttribute("y", y + 16);
+            signLabel.setAttribute("x", x + 6); signLabel.setAttribute("y", y + 16);
             signLabel.setAttribute("fill", isAscSign ? "#d4a843" : "rgba(255,255,255,0.35)");
-            signLabel.setAttribute("font-size", "11");
-            signLabel.setAttribute("font-family", "Inter, sans-serif");
+            signLabel.setAttribute("font-size", "11"); signLabel.setAttribute("font-family", "Inter, sans-serif");
             signLabel.textContent = `${SIGN_SYMBOLS[signIdx]} ${data.rashiShort[signIdx]}`;
             svg.appendChild(signLabel);
 
             // Planets in cell
             const planets = signPlanets[signIdx];
             const startY = y + 38;
-            const maxCols = 3;
             planets.forEach((p, i) => {
-                const col = i % maxCols;
-                const row = Math.floor(i / maxCols);
-                const px = x + 12 + col * 38;
-                const py = startY + row * 24;
-
+                const col = i % 3, row = Math.floor(i / 3);
+                const px = x + 12 + col * 38, py = startY + row * 24;
                 const txt = document.createElementNS(ns, "text");
-                txt.setAttribute("x", px);
-                txt.setAttribute("y", py);
-                txt.setAttribute("fill", p.color);
-                txt.setAttribute("font-size", "14");
-                txt.setAttribute("font-weight", "600");
-                txt.setAttribute("font-family", "Inter, sans-serif");
+                txt.setAttribute("x", px); txt.setAttribute("y", py);
+                txt.setAttribute("fill", p.color); txt.setAttribute("font-size", "14");
+                txt.setAttribute("font-weight", "600"); txt.setAttribute("font-family", "Inter, sans-serif");
                 txt.textContent = p.abbr + (p.retro ? "ᴿ" : "");
                 svg.appendChild(txt);
             });
@@ -192,41 +259,123 @@
         // Center label
         const cx = W / 2, cy = H / 2;
         const centerRect = document.createElementNS(ns, "rect");
-        centerRect.setAttribute("x", cellW);
-        centerRect.setAttribute("y", cellH);
-        centerRect.setAttribute("width", cellW * 2);
-        centerRect.setAttribute("height", cellH * 2);
+        centerRect.setAttribute("x", cellW); centerRect.setAttribute("y", cellH);
+        centerRect.setAttribute("width", cellW * 2); centerRect.setAttribute("height", cellH * 2);
         centerRect.setAttribute("fill", "rgba(10,10,26,0.8)");
-        centerRect.setAttribute("stroke", "rgba(255,255,255,0.08)");
-        centerRect.setAttribute("stroke-width", "1");
+        centerRect.setAttribute("stroke", "rgba(255,255,255,0.08)"); centerRect.setAttribute("stroke-width", "1");
         svg.appendChild(centerRect);
 
-        const centerText = document.createElementNS(ns, "text");
-        centerText.setAttribute("x", cx);
-        centerText.setAttribute("y", cy - 10);
-        centerText.setAttribute("text-anchor", "middle");
-        centerText.setAttribute("fill", "#d4a843");
-        centerText.setAttribute("font-size", "16");
-        centerText.setAttribute("font-weight", "600");
-        centerText.setAttribute("font-family", "'Noto Serif Devanagari', serif");
-        centerText.textContent = "राशि चक्र";
-        svg.appendChild(centerText);
-
-        const centerSub = document.createElementNS(ns, "text");
-        centerSub.setAttribute("x", cx);
-        centerSub.setAttribute("y", cy + 14);
-        centerSub.setAttribute("text-anchor", "middle");
-        centerSub.setAttribute("fill", "rgba(255,255,255,0.4)");
-        centerSub.setAttribute("font-size", "12");
-        centerSub.setAttribute("font-family", "Inter, sans-serif");
-        centerSub.textContent = "Rashi Chart";
-        svg.appendChild(centerSub);
+        svgText(svg, cx, cy - 10, "राशि चक्र", {
+            anchor: "middle", fill: "#d4a843", size: "16", weight: "600",
+            family: "'Noto Serif Devanagari', serif",
+        });
+        svgText(svg, cx, cy + 14, "Rashi Chart", {
+            anchor: "middle", fill: "rgba(255,255,255,0.4)", size: "12",
+        });
 
         siContainer.innerHTML = "";
         siContainer.appendChild(svg);
     }
 
-    // ---- Ecliptic Wheel ----------------------------------------------------
+    // ==========================================================================
+    // North Indian Chart
+    // ==========================================================================
+
+    function renderNorthIndianChart(data) {
+        const W = 480, H = 480;
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+        const ascSignIdx = data.ascendant.rashi.signIndex;
+
+        // Build house → planets map
+        const housePlanets = {};
+        for (let h = 1; h <= 12; h++) housePlanets[h] = [];
+        housePlanets[1].push({ abbr: "Asc", color: "#d4a843" });
+
+        for (const [name, info] of Object.entries(data.planets)) {
+            housePlanets[info.house].push({
+                abbr: info.abbreviation,
+                color: PLANET_COLORS[info.abbreviation] || "#ccc",
+                retro: info.retrograde,
+            });
+        }
+
+        // Draw outer rectangle
+        const outerRect = document.createElementNS(ns, "rect");
+        outerRect.setAttribute("x", "0"); outerRect.setAttribute("y", "0");
+        outerRect.setAttribute("width", W); outerRect.setAttribute("height", H);
+        outerRect.setAttribute("fill", "rgba(255,255,255,0.02)");
+        outerRect.setAttribute("stroke", "rgba(255,255,255,0.15)"); outerRect.setAttribute("stroke-width", "1.5");
+        svg.appendChild(outerRect);
+
+        // Draw diagonals
+        const diags = [
+            [0, 0, W, H], [W, 0, 0, H],
+        ];
+        for (const [x1, y1, x2, y2] of diags) {
+            const line = document.createElementNS(ns, "line");
+            line.setAttribute("x1", x1); line.setAttribute("y1", y1);
+            line.setAttribute("x2", x2); line.setAttribute("y2", y2);
+            line.setAttribute("stroke", "rgba(255,255,255,0.12)"); line.setAttribute("stroke-width", "1");
+            svg.appendChild(line);
+        }
+
+        // Midpoint lines forming inner diamond
+        const midLines = [
+            [W / 2, 0, 0, H / 2], [0, H / 2, W / 2, H], [W / 2, H, W, H / 2], [W, H / 2, W / 2, 0],
+        ];
+        for (const [x1, y1, x2, y2] of midLines) {
+            const line = document.createElementNS(ns, "line");
+            line.setAttribute("x1", x1); line.setAttribute("y1", y1);
+            line.setAttribute("x2", x2); line.setAttribute("y2", y2);
+            line.setAttribute("stroke", "rgba(255,255,255,0.12)"); line.setAttribute("stroke-width", "1");
+            svg.appendChild(line);
+        }
+
+        // Draw house regions and place labels
+        for (let h = 0; h < 12; h++) {
+            const houseNum = h + 1;
+            const signIdx = (ascSignIdx + h) % 12;
+            const isAsc = h === 0;
+            const center = NI_HOUSE_CENTERS[h];
+
+            // Sign label (small, dimmed)
+            svgText(svg, center.x, center.y - 18, `${SIGN_SYMBOLS[signIdx]} ${data.rashiShort[signIdx]}`, {
+                anchor: "middle", fill: isAsc ? "#d4a843" : "rgba(255,255,255,0.35)", size: "10",
+            });
+
+            // Planets
+            const planets = housePlanets[houseNum];
+            const maxCols = 3;
+            const startX = center.x - ((Math.min(planets.length, maxCols) - 1) * 18);
+            planets.forEach((p, i) => {
+                const col = i % maxCols, row = Math.floor(i / maxCols);
+                const px = startX + col * 36;
+                const py = center.y + row * 18;
+                svgText(svg, px, py, p.abbr + (p.retro ? "ᴿ" : ""), {
+                    anchor: "middle", fill: p.color, size: "12", weight: "600",
+                });
+            });
+        }
+
+        // Center label
+        svgText(svg, W / 2, H / 2 - 8, "कुण्डली", {
+            anchor: "middle", fill: "#d4a843", size: "15", weight: "600",
+            family: "'Noto Serif Devanagari', serif",
+        });
+        svgText(svg, W / 2, H / 2 + 12, "Kundli", {
+            anchor: "middle", fill: "rgba(255,255,255,0.4)", size: "11",
+        });
+
+        niContainer.innerHTML = "";
+        niContainer.appendChild(svg);
+    }
+
+    // ==========================================================================
+    // Ecliptic Wheel
+    // ==========================================================================
 
     function renderEclipticWheel(data) {
         const W = 480, H = 480;
@@ -236,229 +385,337 @@
 
         const svg = document.createElementNS(ns, "svg");
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-        svg.setAttribute("xmlns", ns);
 
-        // Defs for glow filter
+        // Glow filter
         const defs = document.createElementNS(ns, "defs");
         const filter = document.createElementNS(ns, "filter");
         filter.setAttribute("id", "glow");
         const blur = document.createElementNS(ns, "feGaussianBlur");
-        blur.setAttribute("stdDeviation", "3");
-        blur.setAttribute("result", "glow");
+        blur.setAttribute("stdDeviation", "3"); blur.setAttribute("result", "glow");
         filter.appendChild(blur);
         const merge = document.createElementNS(ns, "feMerge");
-        const mn1 = document.createElementNS(ns, "feMergeNode");
-        mn1.setAttribute("in", "glow");
-        merge.appendChild(mn1);
-        const mn2 = document.createElementNS(ns, "feMergeNode");
-        mn2.setAttribute("in", "SourceGraphic");
-        merge.appendChild(mn2);
-        filter.appendChild(merge);
-        defs.appendChild(filter);
-        svg.appendChild(defs);
+        const mn1 = document.createElementNS(ns, "feMergeNode"); mn1.setAttribute("in", "glow"); merge.appendChild(mn1);
+        const mn2 = document.createElementNS(ns, "feMergeNode"); mn2.setAttribute("in", "SourceGraphic"); merge.appendChild(mn2);
+        filter.appendChild(merge); defs.appendChild(filter); svg.appendChild(defs);
 
-        // Outer ring
-        const outerCircle = document.createElementNS(ns, "circle");
-        outerCircle.setAttribute("cx", cx);
-        outerCircle.setAttribute("cy", cy);
-        outerCircle.setAttribute("r", R_OUTER);
-        outerCircle.setAttribute("fill", "none");
-        outerCircle.setAttribute("stroke", "rgba(212,168,67,0.25)");
-        outerCircle.setAttribute("stroke-width", "1.5");
-        svg.appendChild(outerCircle);
+        // Rings
+        circle(svg, cx, cy, R_OUTER, "none", "rgba(212,168,67,0.25)", 1.5);
+        circle(svg, cx, cy, R_INNER, "rgba(10,10,26,0.5)", "rgba(255,255,255,0.1)", 1);
 
-        // Inner ring
-        const innerCircle = document.createElementNS(ns, "circle");
-        innerCircle.setAttribute("cx", cx);
-        innerCircle.setAttribute("cy", cy);
-        innerCircle.setAttribute("r", R_INNER);
-        innerCircle.setAttribute("fill", "rgba(10,10,26,0.5)");
-        innerCircle.setAttribute("stroke", "rgba(255,255,255,0.1)");
-        innerCircle.setAttribute("stroke-width", "1");
-        svg.appendChild(innerCircle);
+        const ascSignIdx = data.ascendant.rashi.signIndex;
 
         // Sign segments
-        const ascSignIdx = data.ascendant.rashi.signIndex;
         for (let i = 0; i < 12; i++) {
             const startAngle = (i * 30 - 90) * (Math.PI / 180);
-            const endAngle = ((i + 1) * 30 - 90) * (Math.PI / 180);
             const midAngle = ((i + 0.5) * 30 - 90) * (Math.PI / 180);
 
-            // Divider line
-            const lx1 = cx + R_INNER * Math.cos(startAngle);
-            const ly1 = cy + R_INNER * Math.sin(startAngle);
-            const lx2 = cx + R_OUTER * Math.cos(startAngle);
-            const ly2 = cy + R_OUTER * Math.sin(startAngle);
-            const line = document.createElementNS(ns, "line");
-            line.setAttribute("x1", lx1);
-            line.setAttribute("y1", ly1);
-            line.setAttribute("x2", lx2);
-            line.setAttribute("y2", ly2);
-            line.setAttribute("stroke", "rgba(255,255,255,0.08)");
-            line.setAttribute("stroke-width", "1");
-            svg.appendChild(line);
+            // Divider
+            lineFromTo(svg, cx, cy, R_INNER, R_OUTER, startAngle, "rgba(255,255,255,0.08)", 1);
 
-            // Sign symbol + abbreviation
-            const tx = cx + R_SIGN * Math.cos(midAngle);
-            const ty = cy + R_SIGN * Math.sin(midAngle);
-            const isAscSign = i === ascSignIdx;
-
-            const signText = document.createElementNS(ns, "text");
-            signText.setAttribute("x", tx);
-            signText.setAttribute("y", ty - 4);
-            signText.setAttribute("text-anchor", "middle");
-            signText.setAttribute("dominant-baseline", "middle");
-            signText.setAttribute("fill", isAscSign ? "#d4a843" : "rgba(255,255,255,0.5)");
-            signText.setAttribute("font-size", isAscSign ? "16" : "14");
-            signText.setAttribute("font-family", "Inter, sans-serif");
-            signText.textContent = SIGN_SYMBOLS[i];
-            svg.appendChild(signText);
-
-            const abbrText = document.createElementNS(ns, "text");
-            abbrText.setAttribute("x", tx);
-            abbrText.setAttribute("y", ty + 12);
-            abbrText.setAttribute("text-anchor", "middle");
-            abbrText.setAttribute("dominant-baseline", "middle");
-            abbrText.setAttribute("fill", isAscSign ? "#d4a843" : "rgba(255,255,255,0.3)");
-            abbrText.setAttribute("font-size", "9");
-            abbrText.setAttribute("font-family", "Inter, sans-serif");
-            abbrText.textContent = data.rashiShort[i];
-            svg.appendChild(abbrText);
+            const isAsc = i === ascSignIdx;
+            const tx = cx + R_SIGN * Math.cos(midAngle), ty = cy + R_SIGN * Math.sin(midAngle);
+            svgText(svg, tx, ty - 4, SIGN_SYMBOLS[i], {
+                anchor: "middle", baseline: "middle",
+                fill: isAsc ? "#d4a843" : "rgba(255,255,255,0.5)",
+                size: isAsc ? "16" : "14",
+            });
+            svgText(svg, tx, ty + 12, data.rashiShort[i], {
+                anchor: "middle", baseline: "middle",
+                fill: isAsc ? "#d4a843" : "rgba(255,255,255,0.3)", size: "9",
+            });
         }
 
         // Planets
-        const plotted = [];
         const allPlanets = [
             { abbr: "Asc", lon: data.ascendant.longitude, color: "#d4a843" },
         ];
         for (const [name, info] of Object.entries(data.planets)) {
             allPlanets.push({
-                abbr: info.abbreviation,
-                lon: info.longitude,
-                color: PLANET_COLORS[info.abbreviation] || "#ccc",
-                retro: info.retrograde,
+                abbr: info.abbreviation, lon: info.longitude,
+                color: PLANET_COLORS[info.abbreviation] || "#ccc", retro: info.retrograde,
             });
         }
-
-        // Sort by longitude to handle overlap
         allPlanets.sort((a, b) => a.lon - b.lon);
 
+        const plotted = [];
         for (const p of allPlanets) {
             const angle = (p.lon - 90) * (Math.PI / 180);
             let r = R_PLANET;
-
-            // Nudge if too close to another planet
             for (const prev of plotted) {
                 const dist = Math.abs(p.lon - prev.lon);
-                if (dist < 8 || dist > 352) {
-                    r -= 22;
-                    break;
-                }
+                if (dist < 8 || dist > 352) { r -= 22; break; }
             }
+            const px = cx + r * Math.cos(angle), py = cy + r * Math.sin(angle);
 
-            const px = cx + r * Math.cos(angle);
-            const py = cy + r * Math.sin(angle);
-
-            // Planet dot
-            const dot = document.createElementNS(ns, "circle");
-            dot.setAttribute("cx", px);
-            dot.setAttribute("cy", py);
-            dot.setAttribute("r", "4");
-            dot.setAttribute("fill", p.color);
-            dot.setAttribute("filter", "url(#glow)");
-            svg.appendChild(dot);
-
-            // Planet label
-            const label = document.createElementNS(ns, "text");
-            label.setAttribute("x", px);
-            label.setAttribute("y", py - 10);
-            label.setAttribute("text-anchor", "middle");
-            label.setAttribute("fill", p.color);
-            label.setAttribute("font-size", "11");
-            label.setAttribute("font-weight", "600");
-            label.setAttribute("font-family", "Inter, sans-serif");
-            label.textContent = p.abbr + (p.retro ? "ᴿ" : "");
-            svg.appendChild(label);
-
-            // Connecting line to ring
-            const lx = cx + R_INNER * Math.cos(angle);
-            const ly = cy + R_INNER * Math.sin(angle);
+            // Connecting line
+            const lx = cx + R_INNER * Math.cos(angle), ly = cy + R_INNER * Math.sin(angle);
             const connLine = document.createElementNS(ns, "line");
-            connLine.setAttribute("x1", lx);
-            connLine.setAttribute("y1", ly);
-            connLine.setAttribute("x2", px + 5 * Math.cos(angle));
-            connLine.setAttribute("y2", py + 5 * Math.sin(angle));
-            connLine.setAttribute("stroke", p.color);
-            connLine.setAttribute("stroke-width", "0.5");
+            connLine.setAttribute("x1", lx); connLine.setAttribute("y1", ly);
+            connLine.setAttribute("x2", px + 5 * Math.cos(angle)); connLine.setAttribute("y2", py + 5 * Math.sin(angle));
+            connLine.setAttribute("stroke", p.color); connLine.setAttribute("stroke-width", "0.5");
             connLine.setAttribute("stroke-opacity", "0.4");
             svg.appendChild(connLine);
 
+            circle(svg, px, py, 4, p.color, "none", 0, "url(#glow)");
+            svgText(svg, px, py - 10, p.abbr + (p.retro ? "ᴿ" : ""), {
+                anchor: "middle", fill: p.color, size: "11", weight: "600",
+            });
             plotted.push(p);
         }
 
         // Center
-        const centerText = document.createElementNS(ns, "text");
-        centerText.setAttribute("x", cx);
-        centerText.setAttribute("y", cy - 6);
-        centerText.setAttribute("text-anchor", "middle");
-        centerText.setAttribute("fill", "#d4a843");
-        centerText.setAttribute("font-size", "14");
-        centerText.setAttribute("font-weight", "600");
-        centerText.setAttribute("font-family", "'Noto Serif Devanagari', serif");
-        centerText.textContent = "ग्रह स्थिति";
-        svg.appendChild(centerText);
-
-        const centerSub = document.createElementNS(ns, "text");
-        centerSub.setAttribute("x", cx);
-        centerSub.setAttribute("y", cy + 12);
-        centerSub.setAttribute("text-anchor", "middle");
-        centerSub.setAttribute("fill", "rgba(255,255,255,0.35)");
-        centerSub.setAttribute("font-size", "10");
-        centerSub.setAttribute("font-family", "Inter, sans-serif");
-        centerSub.textContent = "Planet Positions";
-        svg.appendChild(centerSub);
+        svgText(svg, cx, cy - 6, "ग्रह स्थिति", {
+            anchor: "middle", fill: "#d4a843", size: "14", weight: "600",
+            family: "'Noto Serif Devanagari', serif",
+        });
+        svgText(svg, cx, cy + 12, "Planet Positions", {
+            anchor: "middle", fill: "rgba(255,255,255,0.35)", size: "10",
+        });
 
         wheelCont.innerHTML = "";
         wheelCont.appendChild(svg);
     }
 
-    // ---- Planet Table -------------------------------------------------------
+    // ==========================================================================
+    // Planet Table
+    // ==========================================================================
 
     function renderPlanetTable(data) {
         let html = "";
-
-        // Ascendant row
         const asc = data.ascendant;
-        html += `<tr>
-      <td><span class="planet-dot" style="color:#d4a843; background:#d4a843;"></span>Ascendant</td>
-      <td>${asc.rashi.sign}</td>
-      <td>${asc.rashi.dms}</td>
-      <td>${asc.nakshatra.name}</td>
-      <td>${asc.nakshatra.pada}</td>
-      <td>${asc.nakshatra.lord}</td>
-      <td>1</td>
-      <td>—</td>
-    </tr>`;
+        html += row("Ascendant", "#d4a843", asc.rashi.sign, asc.rashi.dms,
+            asc.nakshatra.name, asc.nakshatra.pada, asc.nakshatra.lord, 1, null);
 
-        // Planet order
         const order = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
         for (const name of order) {
             const p = data.planets[name];
             if (!p) continue;
             const color = PLANET_COLORS[p.abbreviation];
-            html += `<tr>
-        <td><span class="planet-dot" style="color:${color}; background:${color};"></span>${name}</td>
-        <td>${p.rashi.sign}</td>
-        <td>${p.rashi.dms}</td>
-        <td>${p.nakshatra.name}</td>
-        <td>${p.nakshatra.pada}</td>
-        <td>${p.nakshatra.lord}</td>
-        <td>${p.house}</td>
-        <td>${p.retrograde ? '<span class="retro-badge">R</span>' : "Direct"}</td>
-      </tr>`;
+            html += row(name, color, p.rashi.sign, p.rashi.dms,
+                p.nakshatra.name, p.nakshatra.pada, p.nakshatra.lord, p.house, p.retrograde);
+        }
+        tableBody.innerHTML = html;
+    }
+
+    function row(name, color, sign, dms, nak, pada, lord, house, retro) {
+        const status = retro === null ? "—" : retro ? '<span class="retro-badge">R</span>' : "Direct";
+        return `<tr>
+      <td><span class="planet-dot" style="color:${color}; background:${color};"></span>${name}</td>
+      <td>${sign}</td><td>${dms}</td><td>${nak}</td><td>${pada}</td><td>${lord}</td><td>${house}</td><td>${status}</td>
+    </tr>`;
+    }
+
+    // ==========================================================================
+    // Transit Timeline
+    // ==========================================================================
+
+    function initTransit() {
+        stopPlay();
+        if (!birthData || !birthInput || !transitDt) return;
+        updateTransitDisplay();
+        fetchAndRenderTransit();
+    }
+
+    function formatDate(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        const h = String(d.getHours()).padStart(2, "0");
+        const min = String(d.getMinutes()).padStart(2, "0");
+        return `${y}-${m}-${day}  ${h}:${min}`;
+    }
+
+    function updateTransitDisplay() {
+        transitDate.textContent = formatDate(transitDt);
+    }
+
+    function transitDateISO() {
+        const d = transitDt;
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        const h = String(d.getHours()).padStart(2, "0");
+        const min = String(d.getMinutes()).padStart(2, "0");
+        const sec = String(d.getSeconds()).padStart(2, "0");
+        return `${y}-${m}-${day}T${h}:${min}:${sec}${birthInput.tz}`;
+    }
+
+    async function fetchAndRenderTransit() {
+        try {
+            const resp = await fetch("/api/chart", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    latitude: birthInput.lat,
+                    longitude: birthInput.lng,
+                    datetime: transitDateISO(),
+                }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) return;
+            renderTransitBar(data);
+            renderTransitTable(data);
+        } catch (e) {
+            // silently fail during autoplay
+        }
+    }
+
+    // ---- Transit Zodiac Bar ------------------------------------------------
+
+    function renderTransitBar(data) {
+        const bar = document.createElement("div");
+        bar.className = "transit-zodiac-bar";
+
+        // 12 sign segments
+        for (let i = 0; i < 12; i++) {
+            const seg = document.createElement("div");
+            seg.className = "transit-zodiac-segment";
+            seg.style.left = `${(i / 12) * 100}%`;
+            seg.style.width = `${100 / 12}%`;
+            seg.style.background = `${SIGN_COLORS[i]}11`;
+            seg.innerHTML = `<span class="sign-sym">${SIGN_SYMBOLS[i]}</span><span>${data.rashiShort[i]}</span>`;
+            bar.appendChild(seg);
         }
 
-        tableBody.innerHTML = html;
+        // Planet markers
+        const order = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
+        for (const name of order) {
+            const p = data.planets[name];
+            if (!p) continue;
+            const color = PLANET_COLORS[p.abbreviation];
+            const pct = (p.longitude / 360) * 100;
+
+            const marker = document.createElement("div");
+            marker.className = "transit-planet-marker";
+            marker.style.left = `${pct}%`;
+            marker.style.color = color;
+            marker.innerHTML = `<div class="dot" style="background:${color};color:${color};"></div>
+                           <span class="label" style="color:${color};">${p.abbreviation}${p.retrograde ? "ᴿ" : ""}</span>`;
+            bar.appendChild(marker);
+        }
+
+        transitBar.innerHTML = "";
+        transitBar.appendChild(bar);
+    }
+
+    // ---- Transit Table -----------------------------------------------------
+
+    function renderTransitTable(data) {
+        let html = "";
+        const order = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
+        for (const name of order) {
+            const p = data.planets[name];
+            if (!p) continue;
+            const color = PLANET_COLORS[p.abbreviation];
+            const status = p.retrograde ? '<span class="retro-badge">R</span>' : "Direct";
+            html += `<tr>
+        <td><span class="planet-dot" style="color:${color}; background:${color};"></span>${name}</td>
+        <td>${p.rashi.signShort}</td>
+        <td>${p.rashi.dms}</td>
+        <td>${p.nakshatra.name}</td>
+        <td>${status}</td>
+      </tr>`;
+        }
+        transitTable.innerHTML = html;
+    }
+
+    // ---- Transit Controls --------------------------------------------------
+
+    function stepDate(years, months, days) {
+        transitDt.setFullYear(transitDt.getFullYear() + years);
+        transitDt.setMonth(transitDt.getMonth() + months);
+        transitDt.setDate(transitDt.getDate() + days);
+        updateTransitDisplay();
+        fetchAndRenderTransit();
+    }
+
+    btnSubYear.addEventListener("click", () => { stopPlay(); stepDate(-1, 0, 0); });
+    btnSubMonth.addEventListener("click", () => { stopPlay(); stepDate(0, -1, 0); });
+    btnSubDay.addEventListener("click", () => { stopPlay(); stepDate(0, 0, -1); });
+    btnAddDay.addEventListener("click", () => { stopPlay(); stepDate(0, 0, 1); });
+    btnAddMonth.addEventListener("click", () => { stopPlay(); stepDate(0, 1, 0); });
+    btnAddYear.addEventListener("click", () => { stopPlay(); stepDate(1, 0, 0); });
+
+    btnReset.addEventListener("click", () => {
+        stopPlay();
+        if (!birthInput) return;
+        const date = document.getElementById("birthDate").value;
+        const time = document.getElementById("birthTime").value || "00:00:00";
+        transitDt = new Date(`${date}T${time}`);
+        updateTransitDisplay();
+        fetchAndRenderTransit();
+    });
+
+    btnPlay.addEventListener("click", () => {
+        if (playTimer) {
+            stopPlay();
+        } else {
+            startPlay();
+        }
+    });
+
+    function startPlay() {
+        const interval = parseInt(selInterval.value, 10);
+        btnPlay.textContent = "⏸";
+        btnPlay.classList.add("playing");
+
+        playTimer = setInterval(() => {
+            const step = selSpeed.value;
+            if (step === "day") stepDate(0, 0, 1);
+            else if (step === "month") stepDate(0, 1, 0);
+            else stepDate(1, 0, 0);
+        }, interval);
+    }
+
+    function stopPlay() {
+        if (playTimer) {
+            clearInterval(playTimer);
+            playTimer = null;
+        }
+        btnPlay.textContent = "▶";
+        btnPlay.classList.remove("playing");
+    }
+
+    // ==========================================================================
+    // SVG Helpers
+    // ==========================================================================
+
+    function svgText(svg, x, y, text, opts = {}) {
+        const ns = "http://www.w3.org/2000/svg";
+        const el = document.createElementNS(ns, "text");
+        el.setAttribute("x", x); el.setAttribute("y", y);
+        if (opts.anchor) el.setAttribute("text-anchor", opts.anchor);
+        if (opts.baseline) el.setAttribute("dominant-baseline", opts.baseline);
+        el.setAttribute("fill", opts.fill || "#fff");
+        el.setAttribute("font-size", opts.size || "12");
+        if (opts.weight) el.setAttribute("font-weight", opts.weight);
+        el.setAttribute("font-family", opts.family || "Inter, sans-serif");
+        el.textContent = text;
+        svg.appendChild(el);
+        return el;
+    }
+
+    function circle(svg, cx, cy, r, fill, stroke, sw, filter) {
+        const ns = "http://www.w3.org/2000/svg";
+        const el = document.createElementNS(ns, "circle");
+        el.setAttribute("cx", cx); el.setAttribute("cy", cy); el.setAttribute("r", r);
+        el.setAttribute("fill", fill || "none");
+        if (stroke) { el.setAttribute("stroke", stroke); el.setAttribute("stroke-width", sw || 1); }
+        if (filter) el.setAttribute("filter", filter);
+        svg.appendChild(el);
+        return el;
+    }
+
+    function lineFromTo(svg, cx, cy, r1, r2, angle, stroke, sw) {
+        const ns = "http://www.w3.org/2000/svg";
+        const el = document.createElementNS(ns, "line");
+        el.setAttribute("x1", cx + r1 * Math.cos(angle));
+        el.setAttribute("y1", cy + r1 * Math.sin(angle));
+        el.setAttribute("x2", cx + r2 * Math.cos(angle));
+        el.setAttribute("y2", cy + r2 * Math.sin(angle));
+        el.setAttribute("stroke", stroke); el.setAttribute("stroke-width", sw || 1);
+        svg.appendChild(el);
+        return el;
     }
 
 })();
