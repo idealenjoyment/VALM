@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jyotish – Vedic Astrology Birth Chart</title>
+  <meta name="description" content="Generate your Vedic (Sidereal) birth chart with accurate planetary positions, nakshatras and house placements using Swiss Ephemeris." />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+<div class="app-container">
+
+  <!-- Header -->
+  <header class="app-header">
+    <h1>ज्योतिष — Jyotish</h1>
+    <p class="subtitle">Vedic Astrology Birth Chart Generator</p>
+  </header>
+
+  <!-- Input Form -->
+  <section class="input-section">
+    <div class="card">
+      <h2 class="card-title"><span class="icon">🪐</span> Birth Details</h2>
+      <form id="chartForm" class="form-grid" autocomplete="off">
+
+        <div class="form-group">
+          <label for="latitude">Latitude</label>
+          <input type="number" id="latitude" step="any" min="-90" max="90" placeholder="e.g. 28.6139" required />
+        </div>
+
+        <div class="form-group">
+          <label for="longitude">Longitude</label>
+          <input type="number" id="longitude" step="any" min="-180" max="180" placeholder="e.g. 77.2090" required />
+        </div>
+
+        <div class="form-group">
+          <label for="birthDate">Date of Birth</label>
+          <input type="date" id="birthDate" required />
+        </div>
+
+        <div class="form-group">
+          <label for="birthTime">Time of Birth</label>
+          <input type="time" id="birthTime" step="1" required />
+        </div>
+
+        <div class="form-group">
+          <label for="timezone">Timezone (UTC offset)</label>
+          <select id="timezone">
+            <option value="-12:00">UTC−12:00</option>
+            <option value="-11:00">UTC−11:00</option>
+            <option value="-10:00">UTC−10:00</option>
+            <option value="-09:30">UTC−09:30</option>
+            <option value="-09:00">UTC−09:00</option>
+            <option value="-08:00">UTC−08:00 (PST)</option>
+            <option value="-07:00">UTC−07:00 (MST)</option>
+            <option value="-06:00">UTC−06:00 (CST)</option>
+            <option value="-05:00">UTC−05:00 (EST)</option>
+            <option value="-04:00">UTC−04:00</option>
+            <option value="-03:30">UTC−03:30</option>
+            <option value="-03:00">UTC−03:00</option>
+            <option value="-02:00">UTC−02:00</option>
+            <option value="-01:00">UTC−01:00</option>
+            <option value="+00:00">UTC±00:00 (GMT)</option>
+            <option value="+01:00">UTC+01:00 (CET)</option>
+            <option value="+02:00">UTC+02:00 (EET)</option>
+            <option value="+03:00">UTC+03:00</option>
+            <option value="+03:30">UTC+03:30 (IRST)</option>
+            <option value="+04:00">UTC+04:00</option>
+            <option value="+04:30">UTC+04:30</option>
+            <option value="+05:00">UTC+05:00</option>
+            <option value="+05:30" selected>UTC+05:30 (IST)</option>
+            <option value="+05:45">UTC+05:45</option>
+            <option value="+06:00">UTC+06:00</option>
+            <option value="+06:30">UTC+06:30</option>
+            <option value="+07:00">UTC+07:00</option>
+            <option value="+08:00">UTC+08:00</option>
+            <option value="+08:45">UTC+08:45</option>
+            <option value="+09:00">UTC+09:00 (JST)</option>
+            <option value="+09:30">UTC+09:30</option>
+            <option value="+10:00">UTC+10:00</option>
+            <option value="+10:30">UTC+10:30</option>
+            <option value="+11:00">UTC+11:00</option>
+            <option value="+12:00">UTC+12:00</option>
+            <option value="+12:45">UTC+12:45</option>
+            <option value="+13:00">UTC+13:00</option>
+            <option value="+14:00">UTC+14:00</option>
+          </select>
+        </div>
+
+        <div id="errorBox" class="error-message"></div>
+
+        <button type="submit" id="submitBtn" class="btn-primary">
+          Generate Birth Chart
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section id="results" class="results-section">
+
+    <!-- Meta -->
+    <div class="meta-bar" id="metaBar"></div>
+
+    <!-- Charts -->
+    <div class="charts-grid">
+
+      <!-- South Indian Chart -->
+      <div class="card">
+        <h2 class="card-title"><span class="icon">◇</span> Rashi Chart (South Indian)</h2>
+        <div class="si-chart-container" id="siChartContainer"></div>
+      </div>
+
+      <!-- Ecliptic Wheel -->
+      <div class="card">
+        <h2 class="card-title"><span class="icon">☉</span> Ecliptic Wheel</h2>
+        <div class="wheel-container" id="wheelContainer"></div>
+      </div>
+
+    </div>
+
+    <!-- Planet Details -->
+    <div class="card">
+      <h2 class="card-title"><span class="icon">📋</span> Planetary Positions</h2>
+      <div class="planet-table-wrapper">
+        <table class="planet-table">
+          <thead>
+            <tr>
+              <th>Planet</th>
+              <th>Sign (Rashi)</th>
+              <th>Degree</th>
+              <th>Nakshatra</th>
+              <th>Pada</th>
+              <th>Nak. Lord</th>
+              <th>House</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="planetTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </section>
+
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>
